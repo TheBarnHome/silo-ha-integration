@@ -1,7 +1,8 @@
 """Media players for Silo playback clients.
 
 Silo's administrator view reports live playback sessions, not devices: one
-entity is created per (account, client name, platform) triple and kept as
+entity is created per (account, declared device) pair, or per (account, client
+name, platform) triple for a client that declares no device, and kept as
 ``idle`` between playbacks, the way the Plex integration keeps one entity per
 client. The control surface is the administrator command API only: pause,
 resume, stop, terminate and a player message.
@@ -10,6 +11,7 @@ resume, stop, terminate and a player message.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
@@ -54,6 +56,10 @@ from .services import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# What a client version leaves in an entity id generated from a 0.1.0 name
+# ("..._silo_iphone_1_1_0_build_68_ios"): only such ids are rewritten.
+_VERSIONED_OBJECT_ID: Final = re.compile(r"_v?\d+(?:_\d+)+(?:_build_\d+)?(?:_|$)")
+
 # Silo media types mapped onto Home Assistant's media types.
 _CONTENT_TYPES: Final[dict[str, MediaType]] = {
     "movie": MediaType.MOVIE,
@@ -89,6 +95,8 @@ async def async_setup_entry(
         "async_terminate_session",
     )
 
+    _migrate_label_keys(hass, entry, coordinator)
+
     entities: dict[str, SiloMediaPlayer] = {}
     for key in _registered_client_keys(hass, entry, runtime):
         entities[key] = SiloMediaPlayer(coordinator, key)
@@ -102,9 +110,18 @@ async def async_setup_entry(
         if data is None:
             return
         new_entities: list[SiloMediaPlayer] = []
-        for key in data.sessions_by_key:
+        for key, session in data.sessions_by_key.items():
             if key in entities:
                 continue
+            if key != session.label_key and session.label_key in entities:
+                # A player stored under the label key can take this device
+                # over, keeping its name and area; the registry change only
+                # applies on setup, so reload rather than add a second player.
+                _LOGGER.debug(
+                    "Silo: reloading to move %s to %s", session.label_key, key
+                )
+                hass.config_entries.async_schedule_reload(entry.entry_id)
+                return
             entity = SiloMediaPlayer(coordinator, key)
             entities[key] = entity
             new_entities.append(entity)
@@ -141,6 +158,53 @@ def _registered_client_keys(
     return keys
 
 
+def _migrate_label_keys(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: SiloCoordinator
+) -> None:
+    """Move players stored under a label key onto the device that now plays.
+
+    Before device ids were used, every device running the same app for the
+    same account shared one player keyed on the labels. When such a client
+    now declares a device id, the stored player (with the name, area and
+    automations the user gave it) moves to the first of those devices seen;
+    any other device gets a player of its own. A client that declares no
+    device keeps its label key, so nothing changes for it.
+    """
+    data = coordinator.data
+    if data is None:
+        return
+    entity_registry = er.async_get(hass)
+    device_registry = dr.async_get(hass)
+    prefix = f"{coordinator.server.installation_id}:"
+    for key, session in data.sessions_by_key.items():
+        if key == session.label_key:
+            continue
+        new_unique_id = f"{prefix}{key}"
+        if entity_registry.async_get_entity_id(
+            MEDIA_PLAYER_DOMAIN, DOMAIN, new_unique_id
+        ):
+            continue
+        old_unique_id = f"{prefix}{session.label_key}"
+        entity_id = entity_registry.async_get_entity_id(
+            MEDIA_PLAYER_DOMAIN, DOMAIN, old_unique_id
+        )
+        if entity_id is None:
+            continue
+        registry_entry = entity_registry.async_get(entity_id)
+        if registry_entry is None or registry_entry.config_entry_id != entry.entry_id:
+            continue
+        _LOGGER.info("Silo: moving %s to device %s", entity_id, session.device_id)
+        entity_registry.async_update_entity(entity_id, new_unique_id=new_unique_id)
+        if registry_entry.device_id:
+            device = device_registry.async_get(registry_entry.device_id)
+            if device is not None and (DOMAIN, old_unique_id) in device.identifiers:
+                device_registry.async_update_device(
+                    device.id,
+                    new_identifiers=(device.identifiers - {(DOMAIN, old_unique_id)})
+                    | {(DOMAIN, new_unique_id)},
+                )
+
+
 def _migrate_versioned_names(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: SiloCoordinator
 ) -> None:
@@ -150,7 +214,10 @@ def _migrate_versioned_names(
     the app build ("Silo iPhone 1.1.0 (build 68)"): every app update would have
     produced a new name, and the ids created then stay versioned forever unless
     they are rewritten. Only clients seen in the current snapshot can be
-    rewritten, because that is what carries the clean name.
+    rewritten, because that is what carries the clean name, and only an entity
+    id that still carries a version is: any other id was chosen by the user or
+    already rewritten, and the players of two devices that share a name would
+    otherwise trade ids on every setup.
     """
     data = coordinator.data
     if data is None:
@@ -178,6 +245,9 @@ def _migrate_versioned_names(
                 device_registry.async_update_device(
                     registry_entry.device_id, name=desired_name
                 )
+        object_id = registry_entry.entity_id.split(".", 1)[1]
+        if not _VERSIONED_OBJECT_ID.search(object_id):
+            continue
         desired_entity_id = generate_entity_id(
             f"{MEDIA_PLAYER_DOMAIN}.{{}}", desired_name, hass=hass
         )
@@ -339,6 +409,8 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
             ("client_ip", session.client_ip),
             ("client_user_agent", session.client_user_agent),
             ("client_version", session.client_version),
+            ("device_id", session.device_id),
+            ("device_platform", session.device_platform),
             ("platform", session.platform_label),
             ("play_method", session.play_method),
             ("effective_play_method", session.effective_play_method),

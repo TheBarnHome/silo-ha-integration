@@ -17,7 +17,7 @@ appareil, et piloter la lecture depuis Home Assistant.
 
 | Type | Entité | Contenu |
 | --- | --- | --- |
-| `media_player` | une par client Silo (compte + application + plateforme) | état `playing` / `paused` / `idle`, titre, série, saison, épisode, position, durée, poster presigné, utilisateur, profil, client, IP, méthode de lecture, node, codecs/bitrates source et cible, transcodage matériel |
+| `media_player` | une par client Silo (compte + appareil déclaré, sinon compte + application + plateforme) | état `playing` / `paused` / `idle`, titre, série, saison, épisode, position, durée, poster presigné, utilisateur, profil, client, IP, méthode de lecture, node, codecs/bitrates source et cible, transcodage matériel |
 | `sensor` | « En lecture » | nombre de sessions live |
 | `sensor` | Films, Séries, Fichiers, Utilisateurs, Stockage | statistiques du tableau de bord Silo |
 | services | `silo.send_message` | affiche un message sur le player d'une session |
@@ -95,15 +95,24 @@ Options (rechargées sans redémarrage) :
   (`Tristan · Silo iPhone (iOS)`, pas `… 1.1.0 (build 68)`) : une mise à jour
   du client ne la renomme pas. Les identifiants créés avant la 0.2.0 sont
   réécrits au démarrage dès que le client rejoue.
-- Une entité est créée par couple **(compte, nom du client, plateforme)** et
-  conservée en `idle` entre deux lectures, comme l'intégration Plex conserve ses
+- Une entité est créée par couple **(compte, appareil)** quand le client
+  déclare son appareil (`device_id`, envoyé dans `X-Silo-Device-Id`), sinon
+  par triplet **(compte, nom du client, plateforme)**, et conservée en `idle`
+  entre deux lectures, comme l'intégration Plex conserve ses
   clients. Ses `entity_id` restent stables après un redémarrage de Home
   Assistant.
-- Silo ne fournit **aucun identifiant d'appareil** sur les sessions natives ;
-  la plateforme est déduite du `User-Agent` (`macOS`, `iOS`, `Android`,
-  `Apple TV`, `webOS`, `Windows`, `Linux`…). Deux appareils identiques du même
-  compte peuvent donc fusionner — les attributs `client_ip`,
-  `client_label_full` et `client_user_agent` permettent de les distinguer.
+- Deux appareils qui font tourner la même application sur le même compte (une
+  TV Android et une clé Fire TV, par exemple) envoient les mêmes libellés et le
+  même `User-Agent` : seul le `device_id` les distingue. Un client qui n'en
+  déclare pas garde l'ancienne identité, dont la plateforme est déduite du
+  `User-Agent` (`macOS`, `iOS`, `Android`, `Apple TV`, `webOS`, `Windows`,
+  `Linux`…) ; deux appareils identiques du même compte peuvent alors encore
+  fusionner — les attributs `client_ip`, `client_label_full` et
+  `client_user_agent` permettent de les distinguer.
+- Une entité créée avant l'usage du `device_id` passe au premier appareil
+  déclaré qui rejoue sur ce compte, avec son nom, sa pièce et son `entity_id` ;
+  les autres appareils reçoivent une entité à eux. Un `entity_id` choisi par
+  l'utilisateur n'est jamais réécrit.
 - Les commandes sont séquencées comme l'exige Silo : un `command_id` UUID par
   action et une séquence strictement croissante. Si le serveur répond `409` avec
   l'en-tête `X-Silo-Latest-Sequence` (séquence périmée, par exemple après un
