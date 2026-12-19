@@ -227,5 +227,16 @@ def test_episode_metadata_without_a_subtitle():
 
     assert session is not None
     assert session.subtitle_language is None
+    assert session.subtitle_forced is None
+    assert session.subtitle_delivery is None
     assert session.adaptation_reasons == ()
     assert session.content_id == "9100"
+
+
+def test_position_time_falls_back_to_the_update_time():
+    """A server without position_updated_at still drives the progress bar."""
+    session = SiloSession.from_payload(data.movie_session(position_updated_at=None))
+
+    assert session is not None
+    assert session.position_updated_at is None
+    assert session.updated_at is not None

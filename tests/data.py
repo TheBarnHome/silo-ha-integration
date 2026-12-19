@@ -132,6 +132,7 @@ def movie_session(**overrides: Any) -> dict[str, Any]:
         "started_at": "2026-10-26T20:00:00.000Z",
         "updated_at": "2026-10-26T20:35:10.500Z",
         "position_seconds": 2110.5,
+        "position_updated_at": "2026-10-26T20:35:08.000Z",
         "is_paused": False,
         "has_playback_control": True,
         "client_ip": "10.10.10.50",
@@ -198,6 +199,10 @@ def episode_session(**overrides: Any) -> dict[str, Any]:
         source_video_resolution="2160p",
         source_audio_channels=8,
         source_audio_language="en",
+        source_audio_layout="7.1",
+        video_decision="transcode",
+        audio_decision="transcode",
+        tone_map_mode="auto",
         adaptation_reasons=["bandwidth_limit"],
         subtitle={
             "track_id": "file:45:subtitle:2",
@@ -207,7 +212,7 @@ def episode_session(**overrides: Any) -> dict[str, Any]:
             "source": "embedded",
             "delivery": "hls_rendition",
             "forced": False,
-            "hearing_impaired": False,
+            "hearing_impaired": True,
         },
     )
     payload.update(overrides)

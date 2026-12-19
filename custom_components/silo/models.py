@@ -95,12 +95,10 @@ def _texts(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
     return tuple(item for item in value if isinstance(item, str) and item)
 
 
-def _subtitle_language(data: Mapping[str, Any]) -> str | None:
-    """Return the language of the subtitle the session delivers, if any."""
+def _subtitle(data: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """Return the subtitle the session delivers, or None when it shows none."""
     subtitle = data.get("subtitle")
-    if not isinstance(subtitle, Mapping):
-        return None
-    return _text(subtitle, "language")
+    return subtitle if isinstance(subtitle, Mapping) else None
 
 
 def _bool(data: Mapping[str, Any], key: str) -> bool:
@@ -184,6 +182,13 @@ class SiloSession:
     source_audio_channels: int | None = None
     source_audio_language: str | None = None
     subtitle_language: str | None = None
+    subtitle_delivery: str | None = None
+    subtitle_forced: bool | None = None
+    subtitle_hearing_impaired: bool | None = None
+    source_audio_layout: str | None = None
+    video_decision: str | None = None
+    audio_decision: str | None = None
+    tone_map_mode: str | None = None
     adaptation_reasons: tuple[str, ...] = ()
     target_video_codec: str | None = None
     target_resolution: str | None = None
@@ -194,6 +199,7 @@ class SiloSession:
     is_jellyfin_client: bool = False
     started_at: datetime | None = None
     updated_at: datetime | None = None
+    position_updated_at: datetime | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -203,6 +209,7 @@ class SiloSession:
         user_id = _text(data, "user_id")
         if not session_id or not user_id:
             return None
+        subtitle = _subtitle(data)
         return cls(
             session_id=session_id,
             user_id=user_id,
@@ -246,7 +253,16 @@ class SiloSession:
             source_audio_codec=_text(data, "source_audio_codec"),
             source_audio_channels=_int(data, "source_audio_channels"),
             source_audio_language=_text(data, "source_audio_language"),
-            subtitle_language=_subtitle_language(data),
+            subtitle_language=_text(subtitle, "language") if subtitle else None,
+            subtitle_delivery=_text(subtitle, "delivery") if subtitle else None,
+            subtitle_forced=_bool(subtitle, "forced") if subtitle else None,
+            subtitle_hearing_impaired=(
+                _bool(subtitle, "hearing_impaired") if subtitle else None
+            ),
+            source_audio_layout=_text(data, "source_audio_layout"),
+            video_decision=_text(data, "video_decision"),
+            audio_decision=_text(data, "audio_decision"),
+            tone_map_mode=_text(data, "tone_map_mode"),
             adaptation_reasons=_texts(data, "adaptation_reasons"),
             target_video_codec=_text(data, "target_video_codec"),
             target_resolution=_text(data, "target_resolution"),
@@ -257,6 +273,7 @@ class SiloSession:
             is_jellyfin_client=_bool(data, "is_jellyfin_client"),
             started_at=_instant(data, "started_at"),
             updated_at=_instant(data, "updated_at"),
+            position_updated_at=_instant(data, "position_updated_at"),
             raw=dict(data),
         )
 

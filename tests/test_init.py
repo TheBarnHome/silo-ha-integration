@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from custom_components.silo.const import CONF_UPDATE_INTERVAL, DOMAIN
 from custom_components.silo.models import SiloSession
@@ -54,7 +54,9 @@ async def test_setup_creates_one_player_per_client(hass, silo, mock_config_entry
     assert tristan.attributes["media_title"] == "Dune: Deuxième partie"
     assert tristan.attributes["media_duration"] == 9300
     assert tristan.attributes["media_position"] == 2110.5
-    assert tristan.attributes["media_position_updated_at"] is not None
+    assert tristan.attributes["media_position_updated_at"] == datetime(
+        2026, 10, 26, 20, 35, 8, tzinfo=UTC
+    )
     assert tristan.attributes["session_id"] == "10"
     assert tristan.attributes["client_label"] == "Silo Web 1.4.2"
     assert tristan.attributes["play_method"] == "direct"
@@ -75,6 +77,15 @@ async def test_setup_creates_one_player_per_client(hass, silo, mock_config_entry
     assert pauline.attributes["stream_location"] == "remote"
     assert pauline.attributes["source_audio_language"] == "en"
     assert pauline.attributes["subtitle_language"] == "fr"
+    assert pauline.attributes["subtitle_delivery"] == "hls_rendition"
+    assert pauline.attributes["subtitle_forced"] is False
+    assert pauline.attributes["subtitle_hearing_impaired"] is True
+    assert pauline.attributes["source_audio_layout"] == "7.1"
+    assert pauline.attributes["video_decision"] == "transcode"
+    assert pauline.attributes["audio_decision"] == "transcode"
+    assert pauline.attributes["tone_map_mode"] == "auto"
+    assert "subtitle_forced" not in tristan.attributes
+    assert "tone_map_mode" not in tristan.attributes
     assert pauline.attributes["adaptation_reasons"] == ["bandwidth_limit"]
     assert pauline.attributes["media_content_id"] == "9100"
     assert "subtitle_language" not in tristan.attributes
