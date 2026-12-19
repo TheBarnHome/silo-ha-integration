@@ -87,6 +87,22 @@ def _float(data: Mapping[str, Any], key: str) -> float | None:
     return None
 
 
+def _texts(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    """Return the non-empty strings of a list field."""
+    value = data.get(key)
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str) and item)
+
+
+def _subtitle_language(data: Mapping[str, Any]) -> str | None:
+    """Return the language of the subtitle the session delivers, if any."""
+    subtitle = data.get("subtitle")
+    if not isinstance(subtitle, Mapping):
+        return None
+    return _text(subtitle, "language")
+
+
 def _bool(data: Mapping[str, Any], key: str) -> bool:
     """Return a boolean field, defaulting to False."""
     return data.get(key) is True
@@ -166,6 +182,9 @@ class SiloSession:
     source_video_height: int | None = None
     source_audio_codec: str | None = None
     source_audio_channels: int | None = None
+    source_audio_language: str | None = None
+    subtitle_language: str | None = None
+    adaptation_reasons: tuple[str, ...] = ()
     target_video_codec: str | None = None
     target_resolution: str | None = None
     target_audio_codec: str | None = None
@@ -191,10 +210,12 @@ class SiloSession:
             profile_id=_text(data, "profile_id"),
             profile_name=_text(data, "profile_name"),
             media_file_id=_text(data, "media_file_id"),
-            content_id=_text(data, "content_id"),
+            # Silo names the catalogue id media_item_id and the show
+            # series_title; the other spellings are kept for older servers.
+            content_id=_text(data, "media_item_id") or _text(data, "content_id"),
             media_title=_text(data, "media_title"),
             media_type=_text(data, "media_type"),
-            series_name=_text(data, "series_name"),
+            series_name=_text(data, "series_title") or _text(data, "series_name"),
             episode_name=_text(data, "episode_name"),
             season_number=_int(data, "season_number"),
             episode_number=_int(data, "episode_number"),
@@ -224,6 +245,9 @@ class SiloSession:
             source_video_height=_int(data, "source_video_height"),
             source_audio_codec=_text(data, "source_audio_codec"),
             source_audio_channels=_int(data, "source_audio_channels"),
+            source_audio_language=_text(data, "source_audio_language"),
+            subtitle_language=_subtitle_language(data),
+            adaptation_reasons=_texts(data, "adaptation_reasons"),
             target_video_codec=_text(data, "target_video_codec"),
             target_resolution=_text(data, "target_resolution"),
             target_audio_codec=_text(data, "target_audio_codec"),

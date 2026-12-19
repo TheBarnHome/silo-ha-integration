@@ -17,7 +17,7 @@ appareil, et piloter la lecture depuis Home Assistant.
 
 | Type | Entité | Contenu |
 | --- | --- | --- |
-| `media_player` | une par client Silo (compte + application + plateforme) | état `playing` / `paused` / `idle`, titre, série, saison, épisode, position, durée, poster presigné, utilisateur, profil, client, IP, méthode de lecture, node, codecs/bitrates source et cible, transcodage matériel |
+| `media_player` | une par client Silo (compte + application + plateforme) | état `playing` / `paused` / `idle`, titre, série, saison, épisode, position, durée, poster presigné, utilisateur, profil, client, IP, méthode de lecture, node, codecs/bitrates source et cible, langue audio, sous-titres, raisons d'adaptation, transcodage matériel |
 | `sensor` | « En lecture » | nombre de sessions live |
 | `sensor` | Films, Séries, Fichiers, Utilisateurs, Stockage | statistiques du tableau de bord Silo |
 | services | `silo.send_message` | affiche un message sur le player d'une session |

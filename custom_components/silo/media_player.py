@@ -285,17 +285,13 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
     def media_season(self) -> int | None:
         """Return the season number for an episode."""
         session = self.session
-        if session is None or not session.series_name:
-            return None
-        return session.season_number
+        return session.season_number if session is not None else None
 
     @property
     def media_episode(self) -> int | None:
         """Return the episode number for an episode."""
         session = self.session
-        if session is None or not session.series_name:
-            return None
-        return session.episode_number
+        return session.episode_number if session is not None else None
 
     @property
     def media_duration(self) -> int | None:
@@ -349,6 +345,9 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
             ("source_video_resolution", session.source_video_resolution),
             ("source_audio_codec", session.source_audio_codec),
             ("source_audio_channels", session.source_audio_channels),
+            ("source_audio_language", session.source_audio_language),
+            ("subtitle_language", session.subtitle_language),
+            ("adaptation_reasons", list(session.adaptation_reasons) or None),
             ("source_bitrate_kbps", session.source_bitrate_kbps),
             ("stream_bitrate_kbps", session.stream_bitrate_kbps),
             ("target_video_codec", session.target_video_codec),

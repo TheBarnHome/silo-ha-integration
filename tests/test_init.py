@@ -73,6 +73,13 @@ async def test_setup_creates_one_player_per_client(hass, silo, mock_config_entry
     assert pauline.attributes["transcode_hw_accel"] == "qsv"
     assert pauline.attributes["target_resolution"] == "1080p"
     assert pauline.attributes["stream_location"] == "remote"
+    assert pauline.attributes["source_audio_language"] == "en"
+    assert pauline.attributes["subtitle_language"] == "fr"
+    assert pauline.attributes["adaptation_reasons"] == ["bandwidth_limit"]
+    assert pauline.attributes["media_content_id"] == "9100"
+    assert "subtitle_language" not in tristan.attributes
+    assert "adaptation_reasons" not in tristan.attributes
+    assert "media_season" not in tristan.attributes
 
 
 async def test_player_falls_back_to_idle(hass, silo, mock_config_entry):
