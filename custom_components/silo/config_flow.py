@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import Any
 from urllib.parse import urlparse
 
@@ -49,6 +50,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_MANUAL_PROFILE = "__manual__"
 
 
 def normalize_url(value: str) -> str:
@@ -200,21 +202,33 @@ class SiloConfigFlow(ConfigFlow, domain=DOMAIN):
 class SiloOptionsFlow(OptionsFlow):
     """Tune polling, filters, sensors and optional local casting."""
 
+    def __init__(self) -> None:
+        self._pending: dict[str, Any] = {}
+        self._profiles: dict[str, str] = {}
+        self._user_id = ""
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the options step."""
-        errors: dict[str, str] = {}
+        """Handle the general options before offering profile selection."""
         options = self.config_entry.options
         if user_input is not None:
-            options = dict(user_input)
-            for field in (CONF_SILOCAST_USER_ID, CONF_SILOCAST_PROFILE_ID):
-                value = options.get(field, "").strip()
-                options[field] = value
-                if options.get(CONF_ENABLE_SILOCAST) and not 0 < len(value) <= 128:
-                    errors[field] = "invalid_silocast_id"
-            if not errors:
-                return self.async_create_entry(title="", data=options)
+            self._pending = {**options, **user_input}
+            if not self._pending.get(CONF_ENABLE_SILOCAST):
+                return self.async_create_entry(title="", data=self._pending)
+
+            data = self.config_entry.data
+            session = async_get_clientsession(
+                self.hass, verify_ssl=bool(data.get(CONF_VERIFY_SSL, True))
+            )
+            client = SiloClient(session, data[CONF_URL], data[CONF_API_KEY])
+            try:
+                self._user_id, self._profiles = await client.async_cast_profiles()
+            except SiloError:
+                return await self.async_step_cast_manual()
+            if not self._profiles:
+                return await self.async_step_cast_manual()
+            return await self.async_step_cast_profile()
 
         return self.async_show_form(
             step_id="init",
@@ -244,14 +258,76 @@ class SiloOptionsFlow(OptionsFlow):
                         CONF_ENABLE_SILOCAST,
                         default=options.get(CONF_ENABLE_SILOCAST, False),
                     ): cv.boolean,
-                    vol.Optional(
-                        CONF_SILOCAST_USER_ID,
-                        default=options.get(CONF_SILOCAST_USER_ID, ""),
-                    ): TextSelector(TextSelectorConfig()),
-                    vol.Optional(
-                        CONF_SILOCAST_PROFILE_ID,
-                        default=options.get(CONF_SILOCAST_PROFILE_ID, ""),
-                    ): TextSelector(TextSelectorConfig()),
+                }
+            ),
+        )
+
+    async def async_step_cast_profile(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the TV's existing Silo profile by its display name."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            profile_id = user_input[CONF_SILOCAST_PROFILE_ID]
+            if profile_id == _MANUAL_PROFILE:
+                return await self.async_step_cast_manual()
+            if profile_id in self._profiles:
+                return self.async_create_entry(
+                    title="",
+                    data={
+                        **self._pending,
+                        CONF_SILOCAST_USER_ID: self._user_id,
+                        CONF_SILOCAST_PROFILE_ID: profile_id,
+                    },
+                )
+            errors[CONF_SILOCAST_PROFILE_ID] = "invalid_silocast_id"
+
+        counts = Counter(self._profiles.values())
+        choices = {
+            profile_id: f"{name} ({profile_id})" if counts[name] > 1 else name
+            for profile_id, name in self._profiles.items()
+        }
+        choices[_MANUAL_PROFILE] = "Enter IDs manually / Saisir les IDs"
+        selected = self._pending.get(CONF_SILOCAST_PROFILE_ID)
+        if selected not in choices:
+            selected = next(iter(self._profiles))
+        return self.async_show_form(
+            step_id="cast_profile",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SILOCAST_PROFILE_ID, default=selected): vol.In(
+                        choices
+                    )
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_cast_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Preserve the manual setup for deployments that cannot list profiles."""
+        errors: dict[str, str] = {}
+        values = {**self._pending, **(user_input or {})}
+        fields = (CONF_SILOCAST_USER_ID, CONF_SILOCAST_PROFILE_ID)
+        if user_input is not None:
+            for field in fields:
+                value = values.get(field, "").strip()
+                if not 0 < len(value) <= 128 or any(
+                    char.isspace() or not char.isprintable() for char in value
+                ):
+                    errors[field] = "invalid_silocast_id"
+                values[field] = value
+            if not errors:
+                return self.async_create_entry(title="", data=values)
+        return self.async_show_form(
+            step_id="cast_manual",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(field, default=values.get(field, "")): TextSelector(
+                        TextSelectorConfig()
+                    )
+                    for field in fields
                 }
             ),
             errors=errors,

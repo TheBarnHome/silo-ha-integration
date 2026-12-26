@@ -43,15 +43,30 @@
           "enable_sensors": "Créer les capteurs de bibliothèque",
           "include_users": "Uniquement ces utilisateurs",
           "exclude_users": "Ignorer ces utilisateurs",
-          "enable_silocast": "Activer SiloCast sur le réseau local",
-          "silocast_user_id": "ID du compte Silo de la TV",
-          "silocast_profile_id": "ID du profil Silo de la TV"
+          "enable_silocast": "Activer SiloCast sur le réseau local"
         },
         "data_description": {
           "update_interval": "Les sessions sont interrogées par polling : Silo n'ouvre pas son socket d'événements aux clés API.",
           "include_users": "Noms de compte séparés par des virgules. Vide = tous les comptes.",
           "exclude_users": "Noms de compte à ignorer, séparés par des virgules.",
-          "enable_silocast": "Uniquement sur un réseau de confiance. La TV doit déjà être connectée à ce compte et ce profil.",
+          "enable_silocast": "Uniquement sur un réseau de confiance. La TV doit déjà être connectée à ce compte et ce profil."
+        }
+      },
+      "cast_profile": {
+        "title": "Profil Silo de la TV",
+        "description": "Choisis le profil déjà ouvert sur la TV. Les profils avec PIN ne sont pas proposés.",
+        "data": {
+          "silocast_profile_id": "Profil"
+        }
+      },
+      "cast_manual": {
+        "title": "Identifiants Silo manuels",
+        "description": "Utilise les identifiants du compte et du profil déjà ouverts sur la TV. Le catalogue reste soumis aux droits de la clé API.",
+        "data": {
+          "silocast_user_id": "ID du compte Silo de la TV",
+          "silocast_profile_id": "ID du profil Silo de la TV"
+        },
+        "data_description": {
           "silocast_user_id": "Champ user_id d’une session Silo de la TV, pas le nom du compte.",
           "silocast_profile_id": "Champ profile_id d’une session Silo de la TV, pas le nom du profil."
         }

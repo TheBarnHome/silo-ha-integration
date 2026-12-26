@@ -14,6 +14,11 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
     MediaType,
 )
+from homeassistant.components.media_player.browse_media import (
+    BrowseMedia,
+    SearchMedia,
+    SearchMediaQuery,
+)
 from homeassistant.components.zeroconf import async_get_async_instance
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -23,6 +28,7 @@ from zeroconf import IPVersion, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from .api import SiloError
+from .catalogue import SiloCatalogue
 from .const import CONF_ENABLE_SILOCAST, CONF_SILOCAST_PROFILE_ID, CONF_SILOCAST_USER_ID
 from .coordinator import SiloRuntimeData
 from .silocast import (
@@ -66,6 +72,7 @@ async def async_setup_cast_players(
         profile_id,
         str(uuid5(NAMESPACE_URL, f"silo-ha:{entry.entry_id}")),
     )
+    catalogue = SiloCatalogue(runtime.client, profile_id, hass.config.language)
     zeroconf = await async_get_async_instance(hass)
     players: dict[str, SiloCastPlayer] = {}
     records: dict[str, CastReceiver] = {}
@@ -82,7 +89,7 @@ async def async_setup_cast_players(
         if player := players.get(device_id):
             player.async_set_receiver(receiver)
         elif receiver:
-            player = SiloCastPlayer(entry.entry_id, receiver, profile)
+            player = SiloCastPlayer(entry.entry_id, receiver, profile, catalogue)
             players[device_id] = player
             async_add_entities([player])
 
@@ -145,13 +152,22 @@ class SiloCastPlayer(MediaPlayerEntity):
     """A discovered launch target, independent of observed playback sessions."""
 
     _attr_should_poll = False
-    _attr_supported_features = MediaPlayerEntityFeature.PLAY_MEDIA
+    _attr_supported_features = (
+        MediaPlayerEntityFeature.PLAY_MEDIA
+        | MediaPlayerEntityFeature.BROWSE_MEDIA
+        | MediaPlayerEntityFeature.SEARCH_MEDIA
+    )
     _attr_state = MediaPlayerState.ON
 
     def __init__(
-        self, entry_id: str, receiver: CastReceiver, profile: CastProfile
+        self,
+        entry_id: str,
+        receiver: CastReceiver,
+        profile: CastProfile,
+        catalogue: SiloCatalogue,
     ) -> None:
         self._profile = profile
+        self._catalogue = catalogue
         self._receiver: CastReceiver | None = receiver
         self._launch_lock = asyncio.Lock()
         self._attr_unique_id = f"{entry_id}:silocast:{receiver.device_id}"
@@ -166,6 +182,16 @@ class SiloCastPlayer(MediaPlayerEntity):
         self._receiver = receiver
         if self.hass is not None:
             self.async_write_ha_state()
+
+    async def async_browse_media(
+        self,
+        media_content_type: MediaType | str | None = None,
+        media_content_id: str | None = None,
+    ) -> BrowseMedia:
+        return await self._catalogue.async_browse(media_content_type, media_content_id)
+
+    async def async_search_media(self, query: SearchMediaQuery) -> SearchMedia:
+        return await self._catalogue.async_search(query)
 
     async def async_play_media(
         self, media_type: MediaType | str, media_id: str, **kwargs

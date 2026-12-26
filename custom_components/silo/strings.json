@@ -43,15 +43,30 @@
           "enable_sensors": "Create library statistics sensors",
           "include_users": "Only these users",
           "exclude_users": "Ignore these users",
-          "enable_silocast": "Enable SiloCast on the local network",
-          "silocast_user_id": "Silo account ID on the TV",
-          "silocast_profile_id": "Silo profile ID on the TV"
+          "enable_silocast": "Enable SiloCast on the local network"
         },
         "data_description": {
           "update_interval": "Live sessions are polled: Silo does not expose its event socket to API keys.",
           "include_users": "Comma-separated account names. Leave empty to watch every account.",
           "exclude_users": "Comma-separated account names to ignore.",
-          "enable_silocast": "Use only on a trusted network. The TV must already be signed in to this account and profile.",
+          "enable_silocast": "Use only on a trusted network. The TV must already be signed in to this account and profile."
+        }
+      },
+      "cast_profile": {
+        "title": "Silo profile on the TV",
+        "description": "Pick the profile already open on the TV. PIN-protected profiles are not listed.",
+        "data": {
+          "silocast_profile_id": "Profile"
+        }
+      },
+      "cast_manual": {
+        "title": "Manual Silo IDs",
+        "description": "Use the IDs of the account and profile already open on the TV. The catalogue still follows the API key permissions.",
+        "data": {
+          "silocast_user_id": "Silo account ID on the TV",
+          "silocast_profile_id": "Silo profile ID on the TV"
+        },
+        "data_description": {
           "silocast_user_id": "The user_id field of a TV playback session, not the account name.",
           "silocast_profile_id": "The profile_id field of a TV playback session, not the profile name."
         }
