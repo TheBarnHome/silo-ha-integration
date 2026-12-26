@@ -92,18 +92,25 @@ Options (rechargées sans redémarrage) :
 ## Lancer un film ou un épisode (SiloCast)
 
 1. Dans les options de l'intégration, activez **SiloCast sur le réseau local**
-   et renseignez les champs `user_id` et `profile_id` du compte et du profil
-   déjà ouverts sur la TV. Vous pouvez les lire dans
-   `GET /api/v2/admin/sessions` pendant une lecture sur cette TV.
+   et choisissez par son nom le profil déjà ouvert sur la TV. Les profils
+   proposés appartiennent au compte de la clé API. La saisie manuelle de
+   `user_id` et `profile_id` reste disponible si la liste ne convient pas.
+   Les profils nécessitant une preuve PIN ne sont pas proposés : Home Assistant
+   ne stocke ni n'envoie de PIN.
 2. Ouvrez l'app Silo sur une Android TV ou Apple TV compatible avec SiloCast v2.
    Home Assistant découvre les récepteurs IPv4 privés du même serveur par mDNS
    (`_silocast._tcp.local.`). L'app doit rester au premier plan et disposer
    d'un profil connecté. Le réseau doit laisser passer mDNS et la connexion
    TCP de Home Assistant vers la TV.
-3. Ciblez la nouvelle entité **SiloCast <nom de la TV>**, distincte de
-   l'entité de suivi créée par l'API admin. Utilisez l'identifiant de catalogue
-   du média, par exemple le `media_item_id` d'une session ou le
-   `media_content_id` de son entité de suivi, pas une URL ou un titre.
+3. Ouvrez **Parcourir les médias** sur l'entité **SiloCast <nom de la TV>**.
+   Le catalogue reprend les droits du profil sélectionné : films, séries
+   (saisons et épisodes), ajouts récents et collections, avec affiches depuis
+   le serveur Silo et recherche de films ou séries. Choisissez un film ou un
+   épisode pour le lancer directement. L'entité de suivi créée par l'API
+   admin reste distincte.
+
+Dans une automatisation, on peut toujours cibler cette entité en utilisant
+un ID de catalogue, pas une URL ou un titre :
 
 ```yaml
 action: media_player.play_media
@@ -120,8 +127,9 @@ d'identité du récepteur. L'intégration ne transmet ni clé API, ni mot de pas
 ni PIN. Elle ne prête pas de profil à une autre TV et n'approuve pas de
 connexion à distance. Le support requiert un Home Assistant construit avec
 TLS-PSK et un récepteur qui annonce l'identité de son serveur. Roku, le réveil
-d'une TV éteinte, la file d'attente et la navigation de la médiathèque depuis
-Home Assistant ne sont pas inclus.
+d'une TV éteinte et la file d'attente ne sont pas inclus. Si la clé API ne
+peut pas lire le catalogue du profil sélectionné, aucun profil de secours
+n'est utilisé automatiquement.
 
 ## Fonctionnement
 

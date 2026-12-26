@@ -13,6 +13,7 @@ import time
 import uuid
 from collections.abc import Mapping
 from typing import Any, Final
+from urllib.parse import quote
 
 import aiohttp
 
@@ -129,6 +130,7 @@ class SiloClient:
         *,
         params: Mapping[str, Any] | None = None,
         payload: Mapping[str, Any] | None = None,
+        profile_id: str | None = None,
     ) -> Any:
         """Perform one request and return the decoded JSON body."""
         url = f"{self._url}{API_PREFIX}{path}"
@@ -136,6 +138,8 @@ class SiloClient:
             "Authorization": f"Bearer {self._api_key}",
             "Accept": "application/json",
         }
+        if profile_id:
+            headers["X-Profile-Id"] = profile_id
         try:
             async with asyncio.timeout(self._timeout):
                 async with self._session.request(
@@ -197,6 +201,70 @@ class SiloClient:
                 f"Silo serves native API major {major!r}, this integration needs 2"
             )
         return info
+
+    async def async_cast_profiles(self) -> tuple[str, dict[str, str]]:
+        """List names for the account represented by the integration key."""
+        account, profiles = await asyncio.gather(
+            self._request("GET", "/account/me"),
+            self._request("GET", "/profiles"),
+        )
+        user_id = account.get("id") if isinstance(account, Mapping) else None
+        if not isinstance(user_id, (str, int)) or isinstance(user_id, bool):
+            raise SiloError("Missing Silo account ID")
+        items = profiles.get("items") if isinstance(profiles, Mapping) else None
+        if not isinstance(items, list):
+            raise SiloError("Missing Silo profile list")
+        return str(user_id), {
+            item["id"]: item["name"]
+            for item in items
+            if isinstance(item, Mapping)
+            and isinstance(item.get("id"), str)
+            and item["id"]
+            and isinstance(item.get("name"), str)
+            and item["name"]
+            and item.get("has_pin") is not True
+        }
+
+    async def async_catalogue_page(
+        self, profile_id: str, **params: Any
+    ) -> dict[str, Any]:
+        """Read a filtered page from the selected profile's catalogue."""
+        return await self._async_profile_catalogue("/catalog", profile_id, params)
+
+    async def async_catalogue_seasons(
+        self, profile_id: str, series_id: str
+    ) -> dict[str, Any]:
+        return await self._async_profile_catalogue(
+            f"/catalog/series/{quote(series_id, safe='')}/seasons", profile_id
+        )
+
+    async def async_catalogue_episodes(
+        self, profile_id: str, series_id: str, season: int
+    ) -> dict[str, Any]:
+        return await self._async_profile_catalogue(
+            f"/catalog/series/{quote(series_id, safe='')}/seasons/{season}/episodes",
+            profile_id,
+        )
+
+    async def async_catalogue_collections(
+        self, profile_id: str, *, server: bool
+    ) -> dict[str, Any]:
+        return await self._async_profile_catalogue(
+            "/collections/server" if server else "/collections", profile_id
+        )
+
+    async def _async_profile_catalogue(
+        self,
+        path: str,
+        profile_id: str,
+        params: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not profile_id:
+            raise SiloError("Select a Silo profile before browsing the catalogue")
+        result = await self._request("GET", path, params=params, profile_id=profile_id)
+        if not isinstance(result, Mapping):
+            raise SiloError("Unexpected Silo catalogue response")
+        return dict(result)
 
     async def async_deployment_identity(self) -> str:
         """Read the deployment identity shared by its LAN and public origins."""

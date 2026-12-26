@@ -24,6 +24,8 @@ from custom_components.silo.silocast import (
 )
 from zeroconf import ServiceStateChange
 
+from .const import MOCK_URL
+
 SERVER_ID = "test-deployment"
 TARGET = CastReceiver("tv-device", "Salon", "192.168.10.3", 50123)
 PROFILE = CastProfile("https://silo.example.test", SERVER_ID, "7", "default", "ha-one")
@@ -161,9 +163,17 @@ async def test_urls_are_not_playable_ids():
 
 
 async def test_home_assistant_discovers_and_targets_cast_entity(
-    hass, silo, entry_factory
+    hass, silo, entry_factory, aioclient_mock, hass_ws_client
 ):
-    """Exercise media_player.play_media through the real HA service."""
+    """Browse over HA's websocket and play the returned item's exact ID."""
+    aioclient_mock.get(
+        f"{MOCK_URL}/api/v2/catalog",
+        json={
+            "items": [
+                {"content_id": "movie-tmdb-123", "title": "Example", "type": "movie"}
+            ]
+        },
+    )
     entry = entry_factory(
         options={
             CONF_ENABLE_SILOCAST: True,
@@ -208,10 +218,34 @@ async def test_home_assistant_discovers_and_targets_cast_entity(
             if hass.states.get(entity_id) is not None:
                 break
         assert hass.states.get(entity_id).state == "on"
+        ws = await hass_ws_client(hass)
+        await ws.send_json(
+            {
+                "id": 1,
+                "type": "media_player/browse_media",
+                "entity_id": entity_id,
+            }
+        )
+        result = await ws.receive_json()
+        assert result["success"]
+        movies = result["result"]["children"][0]
+        await ws.send_json(
+            {
+                "id": 2,
+                "type": "media_player/browse_media",
+                "entity_id": entity_id,
+                "media_content_type": movies["media_content_type"],
+                "media_content_id": movies["media_content_id"],
+            }
+        )
+        result = await ws.receive_json()
+        assert result["success"]
+        movie = result["result"]["children"][0]
+        assert movie["can_play"] and movie["media_content_id"] == "movie-tmdb-123"
         call = {
             "entity_id": entity_id,
-            "media_content_type": "episode",
-            "media_content_id": CONTENT_ID,
+            "media_content_type": movie["media_content_type"],
+            "media_content_id": movie["media_content_id"],
         }
         await hass.services.async_call(
             "media_player", "play_media", call, blocking=True
@@ -219,7 +253,7 @@ async def test_home_assistant_discovers_and_targets_cast_entity(
         args = launch.await_args.args
         assert args[0] == TARGET
         assert args[1].server_identity == SERVER_ID
-        assert args[2] == CONTENT_ID
+        assert args[2] == movie["media_content_id"]
         change(None, "", "tv-service", ServiceStateChange.Removed)
         await hass.async_block_till_done()
         assert hass.states.get(entity_id).state == "unavailable"
