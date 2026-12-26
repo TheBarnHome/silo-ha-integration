@@ -42,14 +42,23 @@
           "update_interval": "Intervalle d'interrogation",
           "enable_sensors": "Créer les capteurs de bibliothèque",
           "include_users": "Uniquement ces utilisateurs",
-          "exclude_users": "Ignorer ces utilisateurs"
+          "exclude_users": "Ignorer ces utilisateurs",
+          "enable_silocast": "Activer SiloCast sur le réseau local",
+          "silocast_user_id": "ID du compte Silo de la TV",
+          "silocast_profile_id": "ID du profil Silo de la TV"
         },
         "data_description": {
           "update_interval": "Les sessions sont interrogées par polling : Silo n'ouvre pas son socket d'événements aux clés API.",
           "include_users": "Noms de compte séparés par des virgules. Vide = tous les comptes.",
-          "exclude_users": "Noms de compte à ignorer, séparés par des virgules."
+          "exclude_users": "Noms de compte à ignorer, séparés par des virgules.",
+          "enable_silocast": "Uniquement sur un réseau de confiance. La TV doit déjà être connectée à ce compte et ce profil.",
+          "silocast_user_id": "Champ user_id d’une session Silo de la TV, pas le nom du compte.",
+          "silocast_profile_id": "Champ profile_id d’une session Silo de la TV, pas le nom du profil."
         }
       }
+    },
+    "error": {
+      "invalid_silocast_id": "Renseigne l’identifiant Silo (1 à 128 caractères)."
     }
   },
   "entity": {

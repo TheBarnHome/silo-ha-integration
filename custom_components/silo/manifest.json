@@ -1,13 +1,16 @@
 {
-  "domain": "silo",
-  "name": "Silo",
+  "after_dependencies": [
+    "zeroconf"
+  ],
   "codeowners": [
     "@TheBarnHome"
   ],
   "config_flow": true,
   "documentation": "https://github.com/TheBarnHome/silo-ha-integration",
+  "domain": "silo",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/TheBarnHome/silo-ha-integration/issues",
+  "name": "Silo",
   "version": "0.2.0"
 }

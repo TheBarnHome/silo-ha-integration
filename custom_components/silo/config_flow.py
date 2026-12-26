@@ -34,8 +34,11 @@ from .api import (
 from .const import (
     CONF_API_KEY,
     CONF_ENABLE_SENSORS,
+    CONF_ENABLE_SILOCAST,
     CONF_EXCLUDE_USERS,
     CONF_INCLUDE_USERS,
+    CONF_SILOCAST_PROFILE_ID,
+    CONF_SILOCAST_USER_ID,
     CONF_UPDATE_INTERVAL,
     CONF_URL,
     CONF_VERIFY_SSL,
@@ -195,16 +198,24 @@ class SiloConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SiloOptionsFlow(OptionsFlow):
-    """Tune polling, filters and sensors."""
+    """Tune polling, filters, sensors and optional local casting."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the options step."""
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
+        errors: dict[str, str] = {}
         options = self.config_entry.options
+        if user_input is not None:
+            options = dict(user_input)
+            for field in (CONF_SILOCAST_USER_ID, CONF_SILOCAST_PROFILE_ID):
+                value = options.get(field, "").strip()
+                options[field] = value
+                if options.get(CONF_ENABLE_SILOCAST) and not 0 < len(value) <= 128:
+                    errors[field] = "invalid_silocast_id"
+            if not errors:
+                return self.async_create_entry(title="", data=options)
+
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -229,8 +240,21 @@ class SiloOptionsFlow(OptionsFlow):
                         CONF_EXCLUDE_USERS,
                         default=options.get(CONF_EXCLUDE_USERS, ""),
                     ): TextSelector(TextSelectorConfig()),
+                    vol.Optional(
+                        CONF_ENABLE_SILOCAST,
+                        default=options.get(CONF_ENABLE_SILOCAST, False),
+                    ): cv.boolean,
+                    vol.Optional(
+                        CONF_SILOCAST_USER_ID,
+                        default=options.get(CONF_SILOCAST_USER_ID, ""),
+                    ): TextSelector(TextSelectorConfig()),
+                    vol.Optional(
+                        CONF_SILOCAST_PROFILE_ID,
+                        default=options.get(CONF_SILOCAST_PROFILE_ID, ""),
+                    ): TextSelector(TextSelectorConfig()),
                 }
             ),
+            errors=errors,
         )
 
 

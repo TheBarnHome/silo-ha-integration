@@ -198,6 +198,14 @@ class SiloClient:
             )
         return info
 
+    async def async_deployment_identity(self) -> str:
+        """Read the deployment identity shared by its LAN and public origins."""
+        body = await self._request("GET", "/system/identity")
+        identity = body.get("server_id") if isinstance(body, Mapping) else None
+        if not isinstance(identity, str) or not identity.strip():
+            raise SiloError("Missing Silo deployment identity")
+        return identity.strip()
+
     async def async_playback_capabilities(self) -> dict[str, Any]:
         """Read the playback capability document (carries the installation id)."""
         body = await self._request("GET", "/playback/capabilities")
