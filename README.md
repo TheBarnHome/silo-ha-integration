@@ -39,12 +39,12 @@ commandes séquencées. Elle n'expose **pas** ce que l'API Plex permet :
 | Chercher une position (seek) | ✅ | ❌ absent de l'API admin |
 | Volume / mute | ✅ | ❌ absent de l'API admin |
 | Piste suivante / précédente | ✅ | ❌ absent de l'API admin |
-| Lancer un média sur un client (`play_media`) | ✅ | ❌ absent de l'API admin |
+| Lancer un média sur un client (`play_media`) | ✅ | ✅ via SiloCast sur le LAN, pas via l’API admin |
 | Navigation de médiathèque (`browse_media`) | ✅ | ❌ |
 | Note, résumé, bibliothèque d'origine | ✅ | ❌ absents des sessions Silo |
 
 Les commandes manquantes existent pourtant dans le protocole temps réel de Silo
-(`seek`, `set_volume`, `play_media`), mais le socket de contrôle appartient au
+(`seek`, `set_volume`), mais le socket de contrôle appartient au
 propriétaire de la session : s'y connecter couperait la voie temps réel du
 lecteur en cours. Elles demanderaient une évolution amont de l'API
 d'administration — l'intégration n'active donc que ce que le serveur annonce
@@ -88,6 +88,40 @@ Options (rechargées sans redémarrage) :
   peut mettre jusqu'à un intervalle à apparaître.
 - **Capteurs de bibliothèque** : films, séries, fichiers, utilisateurs, stockage.
 - **Utilisateurs inclus / ignorés** : noms de compte séparés par des virgules.
+
+## Lancer un film ou un épisode (SiloCast)
+
+1. Dans les options de l'intégration, activez **SiloCast sur le réseau local**
+   et renseignez les champs `user_id` et `profile_id` du compte et du profil
+   déjà ouverts sur la TV. Vous pouvez les lire dans
+   `GET /api/v2/admin/sessions` pendant une lecture sur cette TV.
+2. Ouvrez l'app Silo sur une Android TV ou Apple TV compatible avec SiloCast v2.
+   Home Assistant découvre les récepteurs IPv4 privés du même serveur par mDNS
+   (`_silocast._tcp.local.`). L'app doit rester au premier plan et disposer
+   d'un profil connecté. Le réseau doit laisser passer mDNS et la connexion
+   TCP de Home Assistant vers la TV.
+3. Ciblez la nouvelle entité **SiloCast <nom de la TV>**, distincte de
+   l'entité de suivi créée par l'API admin. Utilisez l'identifiant de catalogue
+   du média, par exemple le `media_item_id` d'une session ou le
+   `media_content_id` de son entité de suivi, pas une URL ou un titre.
+
+```yaml
+action: media_player.play_media
+target:
+  entity_id: media_player.silocast_salon
+data:
+  media_content_type: episode
+  media_content_id: episode-tvdb-12345
+```
+
+SiloCast est désactivé par défaut. Utilisez-le uniquement sur un LAN de
+confiance : la clé TLS du protocole est publique et ne constitue pas une preuve
+d'identité du récepteur. L'intégration ne transmet ni clé API, ni mot de passe,
+ni PIN. Elle ne prête pas de profil à une autre TV et n'approuve pas de
+connexion à distance. Le support requiert un Home Assistant construit avec
+TLS-PSK et un récepteur qui annonce l'identité de son serveur. Roku, le réveil
+d'une TV éteinte, la file d'attente et la navigation de la médiathèque depuis
+Home Assistant ne sont pas inclus.
 
 ## Fonctionnement
 

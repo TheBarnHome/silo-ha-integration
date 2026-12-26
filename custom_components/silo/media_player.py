@@ -34,6 +34,7 @@ from homeassistant.helpers.entity import generate_entity_id
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
+from .cast_player import async_setup_cast_players
 from .const import (
     ACTION_MESSAGE,
     ACTION_PAUSE,
@@ -116,6 +117,8 @@ async def async_setup_entry(
     _async_add_missing_entities()
     _migrate_versioned_names(hass, entry, coordinator)
     entry.async_on_unload(coordinator.async_add_listener(_async_add_missing_entities))
+
+    await async_setup_cast_players(hass, entry, runtime, async_add_entities)
 
 
 def _registered_client_keys(

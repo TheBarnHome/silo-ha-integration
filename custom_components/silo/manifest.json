@@ -1,6 +1,9 @@
 {
   "domain": "silo",
   "name": "Silo",
+  "after_dependencies": [
+    "zeroconf"
+  ],
   "codeowners": [
     "@TheBarnHome"
   ],
