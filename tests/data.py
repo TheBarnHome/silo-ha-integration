@@ -240,6 +240,23 @@ def iphone_session(**overrides: Any) -> dict[str, Any]:
     return payload
 
 
+def android_tv_session(**overrides: Any) -> dict[str, Any]:
+    """Return a session from an Android TV client that declares its device."""
+    payload = movie_session(
+        session_id="13",
+        client_name="Silo Android TV",
+        client_version="1.2.0",
+        client_build="33",
+        client_label="Silo Android TV 1.2.0",
+        client_label_full="Silo Android TV 1.2.0 (build 33)",
+        client_user_agent="ktor-client",
+        device_id="8803ee6c-c610-41c6-af9d-ed6a73251862",
+        device_platform="android-tv",
+    )
+    payload.update(overrides)
+    return payload
+
+
 def sessions_payload(
     items: list[dict[str, Any]],
     *,
