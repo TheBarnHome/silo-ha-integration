@@ -1,7 +1,8 @@
 """Media players for Silo playback clients.
 
 Silo's administrator view reports live playback sessions, not devices: one
-entity is created per (account, client name, platform) triple and kept as
+entity is created per (account, declared device) pair, or per (account, client
+name, platform) triple for a client that declares no device, and kept as
 ``idle`` between playbacks, the way the Plex integration keeps one entity per
 client. The control surface is the administrator command API only: pause,
 resume, stop, terminate and a player message.
@@ -31,6 +32,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import generate_entity_id
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 
 from .const import (
     ACTION_MESSAGE,
@@ -43,7 +45,7 @@ from .const import (
 )
 from .coordinator import SiloCoordinator, SiloRuntimeData
 from .entity import SiloEntity
-from .models import SiloSession
+from .models import SiloSession, strip_version
 from .services import (
     SEND_MESSAGE_SCHEMA,
     SERVICE_SEND_MESSAGE,
@@ -144,14 +146,7 @@ def _registered_client_keys(
 def _migrate_versioned_names(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: SiloCoordinator
 ) -> None:
-    """Drop a client version from entity ids and device names already stored.
-
-    Before 0.2.0 an entity was named after ``client_label_full``, which carries
-    the app build ("Silo iPhone 1.1.0 (build 68)"): every app update would have
-    produced a new name, and the ids created then stay versioned forever unless
-    they are rewritten. Only clients seen in the current snapshot can be
-    rewritten, because that is what carries the clean name.
-    """
+    """Clean up exact pre-0.2.0 generated names, not user-selected IDs."""
     data = coordinator.data
     if data is None:
         return
@@ -169,12 +164,23 @@ def _migrate_versioned_names(
         if not unique_id.startswith(prefix):
             continue
         session = data.sessions_by_key.get(unique_id[len(prefix) :])
-        if session is None:
+        if session is None or session.device_id:
             continue
+        full_label = session.client_label_full
+        if not full_label or strip_version(full_label) == full_label:
+            continue
+        old_name = full_label
+        if session.platform_label:
+            old_name = f"{old_name} ({session.platform_label})"
+        if session.username:
+            old_name = f"{session.username} · {old_name}"
+        if registry_entry.entity_id != f"{MEDIA_PLAYER_DOMAIN}.{slugify(old_name)}":
+            continue
+
         desired_name = session.display_name
         if registry_entry.device_id:
             device = device_registry.async_get(registry_entry.device_id)
-            if device is not None and device.name and device.name != desired_name:
+            if device is not None and device.name == old_name:
                 device_registry.async_update_device(
                     registry_entry.device_id, name=desired_name
                 )
@@ -341,6 +347,8 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
             ("client_ip", session.client_ip),
             ("client_user_agent", session.client_user_agent),
             ("client_version", session.client_version),
+            ("device_id", session.device_id),
+            ("device_platform", session.device_platform),
             ("platform", session.platform_label),
             ("play_method", session.play_method),
             ("effective_play_method", session.effective_play_method),

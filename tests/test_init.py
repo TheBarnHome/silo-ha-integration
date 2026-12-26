@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from custom_components.silo.const import CONF_UPDATE_INTERVAL, DOMAIN
 from custom_components.silo.models import SiloSession
@@ -233,3 +234,115 @@ async def test_versioned_entity_is_renamed(hass, silo, mock_config_entry):
     assert renamed is not None
     assert renamed.name == "Tristan · Silo iPhone (iOS)"
     assert hass.states.get("media_player.tristan_silo_iphone_ios") is not None
+
+
+# An id the user chose for a stored player; setup must keep it.
+STORED_PLAYER = "media_player.lounge_tv_2_1"
+
+
+def _store_label_keyed_player(hass, entry, label_key: str):
+    """Register a player as a release without device keys stored it."""
+    unique_id = f"{INSTALLATION_ID}:{label_key}"
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, unique_id)},
+        name="tristan · Silo Android TV (Android)",
+    )
+    devices.async_update_device(device.id, name_by_user="Lounge TV")
+    entities = er.async_get(hass)
+    entities.async_get_or_create(
+        "media_player",
+        DOMAIN,
+        unique_id,
+        suggested_object_id="lounge_tv_2_1",
+        config_entry=entry,
+        device_id=device.id,
+    )
+    return device
+
+
+async def test_two_devices_on_one_account_are_two_players(
+    hass, silo, mock_config_entry
+):
+    """Devices that declare their id never share a player."""
+    silo.sessions = [
+        data.android_tv_session(session_id="1", device_id="tv"),
+        data.android_tv_session(session_id="2", device_id="stick"),
+    ]
+
+    await _setup(hass, mock_config_entry)
+
+    assert len(_players(hass)) == 2
+    assert {state.attributes["device_id"] for state in _players(hass)} == {
+        "tv",
+        "stick",
+    }
+
+
+async def test_discovery_does_not_retarget_the_legacy_player(
+    hass, silo, mock_config_entry
+):
+    """Neither device takes over the legacy entity when devices play in turn."""
+    tv = SiloSession.from_payload(data.android_tv_session(device_id="tv"))
+    assert tv is not None
+    mock_config_entry.add_to_hass(hass)
+    device = _store_label_keyed_player(hass, mock_config_entry, tv.label_key)
+    silo.sessions = []
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(STORED_PLAYER).state == "idle"
+
+    coordinator = mock_config_entry.runtime_data.coordinator
+    with patch.object(hass.config_entries, "async_schedule_reload") as schedule_reload:
+        for device_id in ("stick", "tv"):
+            silo.sessions = [
+                data.android_tv_session(session_id=device_id, device_id=device_id)
+            ]
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+            assert hass.states.get(STORED_PLAYER).state == "idle"
+            active = [state for state in _players(hass) if state.state == "playing"]
+            assert len(active) == 1
+            assert active[0].attributes["device_id"] == device_id
+            assert active[0].entity_id != STORED_PLAYER
+
+        schedule_reload.assert_not_called()
+
+    assert len(_players(hass)) == 3
+    legacy = er.async_get(hass).async_get(STORED_PLAYER)
+    assert legacy is not None
+    assert legacy.unique_id == f"{INSTALLATION_ID}:{tv.label_key}"
+    assert legacy.device_id == device.id
+    kept = dr.async_get(hass).async_get(device.id)
+    assert kept is not None
+    assert kept.identifiers == {(DOMAIN, legacy.unique_id)}
+    assert kept.name_by_user == "Lounge TV"
+
+
+async def test_undeclared_device_keeps_its_player(hass, silo, mock_config_entry):
+    """A same-label undeclared client keeps its custom numeric ID."""
+    payload = data.android_tv_session(session_id="undeclared")
+    del payload["device_id"]
+    session = SiloSession.from_payload(payload)
+    assert session is not None
+    mock_config_entry.add_to_hass(hass)
+    _store_label_keyed_player(hass, mock_config_entry, session.label_key)
+    silo.sessions = [
+        data.android_tv_session(session_id="declared", device_id="stick"),
+        payload,
+    ]
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry_entry = er.async_get(hass).async_get(STORED_PLAYER)
+    assert registry_entry is not None
+    assert registry_entry.unique_id == f"{INSTALLATION_ID}:{session.label_key}"
+    assert hass.states.get(STORED_PLAYER).state == "playing"
+    assert hass.states.get(STORED_PLAYER).attributes.get("device_id") is None
+    assert {state.attributes.get("device_id") for state in _players(hass)} == {
+        None,
+        "stick",
+    }

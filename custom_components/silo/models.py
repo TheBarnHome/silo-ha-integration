@@ -1,9 +1,11 @@
 """Typed views over the Silo playback session payload.
 
-Silo's administrator session rows are an observation, not a control receipt:
-they carry no device identifier, and ``client_label`` embeds the client
-version. Entity identity therefore has to be derived, and this module owns that
-derivation so it can be tested without Home Assistant.
+Silo's administrator session rows are an observation, not a control receipt.
+A row carries the ``device_id`` its client declared in ``X-Silo-Device-Id``
+when there is one; otherwise it names no device, and ``client_label`` embeds
+the client version. Entity identity is keyed on the declared device when there
+is one and derived from the labels when there is not, and this module owns
+that derivation so it can be tested without Home Assistant.
 """
 
 from __future__ import annotations
@@ -17,6 +19,9 @@ from typing import Any, Final
 
 # Bumped when the derivation changes, so unique ids stay stable across releases.
 KEY_VERSION: Final = 1
+# Keys of clients that declare a device id. The label-derived key above stays
+# the fallback for clients that declare none, so their ids do not change.
+DEVICE_KEY_VERSION: Final = 2
 
 _PLATFORM_TOKENS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     ("appletv", ("appletv", "tvos", "apple tv")),
@@ -167,6 +172,8 @@ class SiloSession:
     client_channel: str | None = None
     client_ip: str | None = None
     client_user_agent: str | None = None
+    device_id: str | None = None
+    device_platform: str | None = None
     play_method: str | None = None
     effective_play_method: str | None = None
     stream_location: str | None = None
@@ -239,6 +246,8 @@ class SiloSession:
             client_channel=_text(data, "client_channel"),
             client_ip=_text(data, "client_ip"),
             client_user_agent=_text(data, "client_user_agent"),
+            device_id=_text(data, "device_id"),
+            device_platform=_text(data, "device_platform"),
             play_method=_text(data, "play_method"),
             effective_play_method=_text(data, "effective_play_method"),
             stream_location=_text(data, "stream_location"),
@@ -307,7 +316,24 @@ class SiloSession:
 
     @property
     def client_key(self) -> str:
-        """Return the stable identity of the client that holds this session."""
+        """Return the stable identity of the client that holds this session.
+
+        Two devices running the same app for the same account report the same
+        labels and user agent, so only a declared device id tells them apart.
+        The account stays in the key: a shared device is one player per
+        account, as it is without a device id.
+        """
+        if self.device_id:
+            return f"v{DEVICE_KEY_VERSION}:{self.user_id}:device:{self.device_id}"
+        return self.label_key
+
+    @property
+    def label_key(self) -> str:
+        """Return the identity derived from the client labels alone.
+
+        This is the key of a client that declares no device id, and the key
+        that players created before device ids were used were stored under.
+        """
         name = self.client_name or self.client_label or "Silo"
         return f"v{KEY_VERSION}:{self.user_id}:{_slug(name)}:{self.platform}"
 

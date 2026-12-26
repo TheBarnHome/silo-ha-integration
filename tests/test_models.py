@@ -240,3 +240,39 @@ def test_position_time_falls_back_to_the_update_time():
     assert session is not None
     assert session.position_updated_at is None
     assert session.updated_at is not None
+
+
+def test_declared_devices_are_separate_players():
+    """Two devices running the same app for one account are two players."""
+    tv = SiloSession.from_payload(
+        data.android_tv_session(device_id="8803ee6c", client_ip="10.10.10.60")
+    )
+    stick = SiloSession.from_payload(
+        data.android_tv_session(device_id="6086dfc0", client_ip="10.10.10.61")
+    )
+
+    assert tv is not None
+    assert stick is not None
+    assert tv.label_key == stick.label_key
+    assert tv.client_key != stick.client_key
+    assert tv.client_key == "v2:7:device:8803ee6c"
+    assert tv.device_platform == "android-tv"
+
+
+def test_a_shared_device_is_one_player_per_account():
+    """The account stays part of a device key."""
+    first = SiloSession.from_payload(data.android_tv_session(user_id="7"))
+    second = SiloSession.from_payload(data.android_tv_session(user_id="8"))
+
+    assert first is not None
+    assert second is not None
+    assert first.client_key != second.client_key
+
+
+def test_undeclared_device_keeps_the_label_key():
+    """A client that declares no device keeps the key it always had."""
+    session = SiloSession.from_payload(data.movie_session())
+
+    assert session is not None
+    assert session.device_id is None
+    assert session.client_key == session.label_key == "v1:7:silo_web:macos"
