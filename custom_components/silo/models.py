@@ -87,6 +87,20 @@ def _float(data: Mapping[str, Any], key: str) -> float | None:
     return None
 
 
+def _texts(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    """Return the non-empty strings of a list field."""
+    value = data.get(key)
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str) and item)
+
+
+def _subtitle(data: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """Return the subtitle the session delivers, or None when it shows none."""
+    subtitle = data.get("subtitle")
+    return subtitle if isinstance(subtitle, Mapping) else None
+
+
 def _bool(data: Mapping[str, Any], key: str) -> bool:
     """Return a boolean field, defaulting to False."""
     return data.get(key) is True
@@ -166,6 +180,16 @@ class SiloSession:
     source_video_height: int | None = None
     source_audio_codec: str | None = None
     source_audio_channels: int | None = None
+    source_audio_language: str | None = None
+    subtitle_language: str | None = None
+    subtitle_delivery: str | None = None
+    subtitle_forced: bool | None = None
+    subtitle_hearing_impaired: bool | None = None
+    source_audio_layout: str | None = None
+    video_decision: str | None = None
+    audio_decision: str | None = None
+    tone_map_mode: str | None = None
+    adaptation_reasons: tuple[str, ...] = ()
     target_video_codec: str | None = None
     target_resolution: str | None = None
     target_audio_codec: str | None = None
@@ -175,6 +199,7 @@ class SiloSession:
     is_jellyfin_client: bool = False
     started_at: datetime | None = None
     updated_at: datetime | None = None
+    position_updated_at: datetime | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -184,6 +209,7 @@ class SiloSession:
         user_id = _text(data, "user_id")
         if not session_id or not user_id:
             return None
+        subtitle = _subtitle(data)
         return cls(
             session_id=session_id,
             user_id=user_id,
@@ -191,10 +217,12 @@ class SiloSession:
             profile_id=_text(data, "profile_id"),
             profile_name=_text(data, "profile_name"),
             media_file_id=_text(data, "media_file_id"),
-            content_id=_text(data, "content_id"),
+            # Silo names the catalogue id media_item_id and the show
+            # series_title; the other spellings are kept for older servers.
+            content_id=_text(data, "media_item_id") or _text(data, "content_id"),
             media_title=_text(data, "media_title"),
             media_type=_text(data, "media_type"),
-            series_name=_text(data, "series_name"),
+            series_name=_text(data, "series_title") or _text(data, "series_name"),
             episode_name=_text(data, "episode_name"),
             season_number=_int(data, "season_number"),
             episode_number=_int(data, "episode_number"),
@@ -224,6 +252,18 @@ class SiloSession:
             source_video_height=_int(data, "source_video_height"),
             source_audio_codec=_text(data, "source_audio_codec"),
             source_audio_channels=_int(data, "source_audio_channels"),
+            source_audio_language=_text(data, "source_audio_language"),
+            subtitle_language=_text(subtitle, "language") if subtitle else None,
+            subtitle_delivery=_text(subtitle, "delivery") if subtitle else None,
+            subtitle_forced=_bool(subtitle, "forced") if subtitle else None,
+            subtitle_hearing_impaired=(
+                _bool(subtitle, "hearing_impaired") if subtitle else None
+            ),
+            source_audio_layout=_text(data, "source_audio_layout"),
+            video_decision=_text(data, "video_decision"),
+            audio_decision=_text(data, "audio_decision"),
+            tone_map_mode=_text(data, "tone_map_mode"),
+            adaptation_reasons=_texts(data, "adaptation_reasons"),
             target_video_codec=_text(data, "target_video_codec"),
             target_resolution=_text(data, "target_resolution"),
             target_audio_codec=_text(data, "target_audio_codec"),
@@ -233,6 +273,7 @@ class SiloSession:
             is_jellyfin_client=_bool(data, "is_jellyfin_client"),
             started_at=_instant(data, "started_at"),
             updated_at=_instant(data, "updated_at"),
+            position_updated_at=_instant(data, "position_updated_at"),
             raw=dict(data),
         )
 

@@ -171,7 +171,7 @@ def test_poster_is_absolutized_against_the_server():
     assert missing.poster_url_absolute("http://silo.test") is None
 
 
-def test_episode_title_prefers_the_episode_name():
+def test_episode_reads_the_series_from_series_title():
     """Plex parity: media_title is the episode, media_series_title the show."""
     session = SiloSession.from_payload(data.episode_session())
 
@@ -198,3 +198,45 @@ def test_snapshot_keeps_the_newest_session_per_client():
     assert len(snapshot.sessions) == 2
     assert snapshot.sessions_by_key[older.client_key].session_id == "2"
     assert snapshot.command_actions == frozenset({"pause"})
+
+
+def test_older_field_spellings_are_still_read():
+    """A server that sends series_name and content_id keeps working."""
+    session = SiloSession.from_payload(
+        {
+            "session_id": "1",
+            "user_id": "2",
+            "content_id": "77",
+            "series_name": "Severance",
+            "episode_name": "Bon retour",
+            "media_title": "Severance",
+        }
+    )
+
+    assert session is not None
+    assert session.content_id == "77"
+    assert session.series_name == "Severance"
+    assert session.title == "Bon retour"
+
+
+def test_episode_metadata_without_a_subtitle():
+    """A null subtitle and no adaptation reasons are tolerated."""
+    session = SiloSession.from_payload(
+        data.episode_session(subtitle=None, adaptation_reasons=None)
+    )
+
+    assert session is not None
+    assert session.subtitle_language is None
+    assert session.subtitle_forced is None
+    assert session.subtitle_delivery is None
+    assert session.adaptation_reasons == ()
+    assert session.content_id == "9100"
+
+
+def test_position_time_falls_back_to_the_update_time():
+    """A server without position_updated_at still drives the progress bar."""
+    session = SiloSession.from_payload(data.movie_session(position_updated_at=None))
+
+    assert session is not None
+    assert session.position_updated_at is None
+    assert session.updated_at is not None

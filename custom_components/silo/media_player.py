@@ -285,17 +285,13 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
     def media_season(self) -> int | None:
         """Return the season number for an episode."""
         session = self.session
-        if session is None or not session.series_name:
-            return None
-        return session.season_number
+        return session.season_number if session is not None else None
 
     @property
     def media_episode(self) -> int | None:
         """Return the episode number for an episode."""
         session = self.session
-        if session is None or not session.series_name:
-            return None
-        return session.episode_number
+        return session.episode_number if session is not None else None
 
     @property
     def media_duration(self) -> int | None:
@@ -311,9 +307,15 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
 
     @property
     def media_position_updated_at(self):
-        """Return when the position was reported, so HA can extrapolate."""
+        """Return when the position was observed, so HA can extrapolate.
+
+        updated_at moves with any change to the session; position_updated_at
+        is when position_seconds was measured, when the server reports it.
+        """
         session = self.session
-        return session.updated_at if session is not None else None
+        if session is None:
+            return None
+        return session.position_updated_at or session.updated_at
 
     @property
     def media_image_url(self) -> str | None:
@@ -349,6 +351,16 @@ class SiloMediaPlayer(SiloEntity, MediaPlayerEntity):
             ("source_video_resolution", session.source_video_resolution),
             ("source_audio_codec", session.source_audio_codec),
             ("source_audio_channels", session.source_audio_channels),
+            ("source_audio_language", session.source_audio_language),
+            ("source_audio_layout", session.source_audio_layout),
+            ("video_decision", session.video_decision),
+            ("audio_decision", session.audio_decision),
+            ("tone_map_mode", session.tone_map_mode),
+            ("subtitle_language", session.subtitle_language),
+            ("subtitle_delivery", session.subtitle_delivery),
+            ("subtitle_forced", session.subtitle_forced),
+            ("subtitle_hearing_impaired", session.subtitle_hearing_impaired),
+            ("adaptation_reasons", list(session.adaptation_reasons) or None),
             ("source_bitrate_kbps", session.source_bitrate_kbps),
             ("stream_bitrate_kbps", session.stream_bitrate_kbps),
             ("target_video_codec", session.target_video_codec),
